@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Hi Voice Tools";
+"CFBundleName" = "Hi Voice Tools";
+"NSRemovableVolumesUsageDescription" = "USB 録音機器の SET.txt と SN.txt を読み取り、確認後に SET.txt を更新します。録音内容は読み取りません。";

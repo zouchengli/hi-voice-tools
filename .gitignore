@@ -1,0 +1,16 @@
+Build/
+*.app/
+.DS_Store
+*.log
+*.wav
+*.WAV
+*.mp3
+*.m4a
+*.vault
+*.profile
+*.key
+.env*
+SET.txt
+SET.bin
+SN.txt
+RECORD/
