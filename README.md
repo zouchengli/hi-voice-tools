@@ -53,3 +53,5 @@ The build uses the active Apple developer tools and creates an ad-hoc signed loc
 Keep each new tool in its own Sources subdirectory, add its destination to Toolbox.swift and include its files in build.sh. Add translations to all five Resources/*.lproj directories. Run the tests before submitting changes. For bug reports use synthetic configurations only.
 
 [MIT license](LICENSE)
+
+The app icon is built from BuildIcon.swift. Run ./regenerate-icon.sh in a development checkout to update the bundled icon. Normal builds use the included icon so Apple’s image conversion tools do not have to run inside a package manager sandbox.

@@ -5,9 +5,7 @@ source ./env.sh
 app="Build/Hi Voice Tools.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 compile -O Sources/*.swift Sources/RecorderBadge/*.swift -o "$app/Contents/MacOS/HiVoiceTools"
-compile BuildIcon.swift -o Build/icon
-Build/icon
-/usr/bin/iconutil -c icns Build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 for locale in Resources/*.lproj; do
     target="$app/Contents/Resources/$(basename "$locale")"

@@ -1,8 +1,12 @@
 import SwiftUI
 
+private final class Approval: ObservableObject {
+    @Published var confirmed = false
+}
+
 struct Preview: View {
     @ObservedObject var d:Desk
-    @State private var confirmed = false
+    @StateObject private var approval = Approval()
     var body:some View {
         VStack(alignment:.leading,spacing:15) {
             HStack {
@@ -46,12 +50,12 @@ struct Preview: View {
                     Text(tr("preview.host", host)).font(.callout).lineLimit(1)
                 }
             }
-            Toggle(d.demo ? tr("preview.virtualConfirm") : tr("preview.confirm"),isOn:$confirmed)
+            Toggle(d.demo ? tr("preview.virtualConfirm") : tr("preview.confirm"),isOn:$approval.confirmed)
             HStack {
                 Text(tr("preview.independent")).foregroundStyle(.secondary).font(.caption)
                 Spacer()
                 Button(tr("action.cancel")) { d.panel = nil }.keyboardShortcut(.cancelAction)
-                Button(tr("preview.write", d.changes.count)) { d.execute() }.disabled(!confirmed || d.working)
+                Button(tr("preview.write", d.changes.count)) { d.execute() }.disabled(!approval.confirmed || d.working)
                     .buttonStyle(.borderedProminent)
             }.controlSize(.large)
         }.padding(24).frame(width:695)
@@ -90,30 +94,34 @@ struct Report: View {
     }
 }
 
+private final class PresetForm: ObservableObject {
+    @Published var name = ""
+    @Published var include = false
+    @Published var issue = ""
+}
+
 struct SaveTemplate: View {
     @ObservedObject var d:Desk
-    @State private var name = ""
-    @State private var include = false
-    @State private var issue = ""
+    @StateObject private var form = PresetForm()
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             Text(d.demo ? tr("preset.demo") : tr("preset.saveLocal")).font(.title2.bold())
-            TextField(tr("preset.example"),text:$name).textFieldStyle(.roundedBorder).controlSize(.large)
+            TextField(tr("preset.example"),text:$form.name).textFieldStyle(.roundedBorder).controlSize(.large)
             if d.draft.keys.contains(where:networks.contains) {
-                Toggle(tr("preset.include"),isOn:$include)
+                Toggle(tr("preset.include"),isOn:$form.include)
             }
-            let count = d.draft.keys.filter { include || !networks.contains($0) }.count
+            let count = d.draft.keys.filter { form.include || !networks.contains($0) }.count
             Text(tr("preset.count", count)).font(.callout)
             Text(d.demo ? tr("preset.demoNotice") : tr("preset.privacy"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            if !issue.isEmpty { Text(issue).foregroundStyle(.orange).font(.callout) }
+            if !form.issue.isEmpty { Text(form.issue).foregroundStyle(.orange).font(.callout) }
             HStack {
                 Spacer()
                 Button(tr("action.cancel")) { d.panel = nil }.keyboardShortcut(.cancelAction)
                 Button(tr("action.save")) {
-                    do { try d.saveProfile(name,includeNetwork:include) }
-                    catch { issue = error.localizedDescription }
-                }.buttonStyle(.borderedProminent).disabled(count == 0 || name.isEmpty)
+                    do { try d.saveProfile(form.name,includeNetwork:form.include) }
+                    catch { form.issue = error.localizedDescription }
+                }.buttonStyle(.borderedProminent).disabled(count == 0 || form.name.isEmpty)
             }.controlSize(.large)
         }.padding(24).frame(width:460)
     }

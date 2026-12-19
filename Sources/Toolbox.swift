@@ -30,17 +30,23 @@ struct LanguageMenu: View {
     }
 }
 
+// Use the property-wrapper API so builds inside Homebrew need no SwiftUI
+// compiler macro subprocess (newer SDKs implement @State as a macro).
+private final class Navigation: ObservableObject {
+    @Published var selected: VoiceTool?
+}
+
 struct Toolbox: View {
     @ObservedObject var desk: Desk
-    @State private var selected: VoiceTool?
+    @StateObject private var navigation = Navigation()
     @Environment(\.locale) private var locale
 
     var body: some View {
         Group {
-            switch selected {
+            switch navigation.selected {
             case .none: library.id(locale.identifier)
             case .recorderBadge:
-                BadgeWorkspace(d:desk) { selected = nil }
+                BadgeWorkspace(d:desk) { navigation.selected = nil }
                     .onAppear { desk.start() }
                     .navigationTitle("Hi Voice Tools  ·  " + VoiceTool.recorderBadge.name)
             }
@@ -66,12 +72,12 @@ struct Toolbox: View {
                         Text(tool.description).font(.body).foregroundStyle(.secondary)
                             .fixedSize(horizontal:false,vertical:true)
                         HStack(spacing:12) {
-                            Button(tr("tools.open")) { selected = tool }
+                            Button(tr("tools.open")) { navigation.selected = tool }
                                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                             if tool == .recorderBadge && !desk.demo && desk.draft.isEmpty {
                                 Button(tr("demo.enter")) {
                                     desk.toggleDemo()
-                                    selected = tool
+                                    navigation.selected = tool
                                 }
                             } else if desk.demo {
                                 Text(tr("demo.active")).badgeChip(.orange)
