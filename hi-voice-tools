@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+launcher="$0"
+while [[ -L "$launcher" ]]; do
+    parent=$(dirname "$launcher")
+    launcher=$(readlink "$launcher")
+    [[ "$launcher" = /* ]] || launcher="$parent/$launcher"
+done
+app=$(cd -P "$(dirname "$launcher")/../.." && pwd -P)
+usage="Usage: hi-voice-tools [--path|--version]"
+if [[ "$#" -eq 0 ]]; then exec /usr/bin/open "$app"; fi
+if [[ "$#" -ne 1 ]]; then echo "$usage" >&2; exit 2; fi
+case "$1" in
+    --path) printf '%s\n' "$app" ;;
+    --version) printf 'Hi Voice Tools %s\n' "$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" ;;
+    -h|--help) echo "$usage" ;;
+    *) echo "$usage" >&2; exit 2 ;;
+esac
