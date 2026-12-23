@@ -2,14 +2,31 @@
 
 [English](README.md) · [繁體中文](docs/zh-Hant.md) · [日本語](docs/ja.md) · [한국어](docs/ko.md)
 
-Hi Voice Tools 是一套 macOS 声音工具。首个模块用于批量设置兼容 AIREC 配置格式的 USB 录音胸牌或工牌，由社区独立开发。需要 macOS 14 以上和支持 Swift 5.9 以上的开发工具及 SDK。已在 Apple 芯片 Mac 测试，Intel 构建尚未实测。
+Hi Voice Tools 是一套独立开发的 macOS 声音工具。首个模块用于批量设置兼容 AIREC 配置格式的 USB 录音胸牌或工牌。
+
+## 通过 Homebrew Cask 安装
+
+适用于 macOS 14 Sonoma 及以上版本。安装包同时包含 Apple 芯片和 Intel 版本，无需本机编译。Intel 版尚未在实机测试。
 
 ~~~sh
-brew install zouchengli/tap/hi-voice-tools
-hi-voice-tools
+brew install --cask zouchengli/tap/hi-voice-tools
+open -a "Hi Voice Tools"
 ~~~
 
-Homebrew 会在本机编译应用。首页和侧栏的地球菜单支持跟随系统和手动切换五种语言。运行 hi-voice-tools --path 可查看应用位置。使用 brew upgrade hi-voice-tools 升级。卸载时保留本机备份。
+默认安装到 `/Applications/Hi Voice Tools.app`。可以从「应用程序」打开，也可以按 ⌘ 空格搜索 **Hi Voice Tools**。原有的 `hi-voice-tools`、`hi-voice-tools --path` 和 `hi-voice-tools --version` 命令继续可用。点地球图标可切换五种语言。
+
+**首次打开**　应用采用本地签名，尚未通过 Apple 公证。若 macOS 提示无法验证开发者，请先核对下载来源，参阅 [Apple 说明](https://support.apple.com/zh-cn/102445) 或按下方说明从源码构建。
+
+### 从旧版 Formula 迁移
+
+如果 `brew list --formula --versions hi-voice-tools` 显示 1.0.0 或 1.0.1，请等工牌写入完成，退出应用，再执行一次迁移。卸载旧版会释放同名启动命令，保留本地模板和备份。
+
+~~~sh
+brew uninstall --formula hi-voice-tools
+brew install --cask zouchengli/tap/hi-voice-tools
+~~~
+
+如曾为旧版创建访达替身，可移除旧替身，改从「应用程序」启动。以后使用 `brew upgrade --cask hi-voice-tools` 升级，使用 `brew uninstall --cask hi-voice-tools` 卸载。
 
 ## 先试两台模拟工牌
 
@@ -40,7 +57,7 @@ Homebrew 会在本机编译应用。首页和侧栏的地球菜单支持跟随�
 
 ## 构建和测试
 
-使用本机的 Xcode 或兼容的命令行开发工具。从本目录执行下列命令。
+从源码构建需要 Xcode 或命令行开发工具，包含 Swift 5.9 及以上版本和 macOS 14 及以上版本的 SDK。从本目录执行下列命令。
 
 ```sh
 ./test.sh
@@ -49,5 +66,7 @@ Homebrew 会在本机编译应用。首页和侧栏的地球菜单支持跟随�
 ```
 
 第一条只操作临时模拟盘。第二条还会只读扫描已接入的兼容设备，在内存生成预览并复核原文件。第三条编译 Build/Hi Voice Tools.app、生成图标并做本机签名。源码在 Sources，自动测试在 Tests。实机写入、固件采用参数和 Wi-Fi 上传协议都需另行验证。
+
+发布时先提交版本号和源码，再运行 `./package.sh`。脚本从当前 Git 提交构建通用安装包，解压后校验签名和两种架构，最后输出 ZIP 的 SHA-256 校验值。
 
 [MIT 开源许可](LICENSE)

@@ -6,14 +6,29 @@ A native macOS toolbox for audio devices. The first tool, **Recorder Badges**, l
 
 ## Install
 
-Use macOS 14 or later with a Swift 5.9+ macOS toolchain and SDK. Tested on Apple silicon. The build also targets Intel when run on an Intel Mac, which has not been tested.
+Requires macOS 14 Sonoma or later. Homebrew Cask installs a prebuilt universal app for Apple silicon and Intel. You do not need a Swift toolchain to install it.
 
 ~~~sh
-brew install zouchengli/tap/hi-voice-tools
-hi-voice-tools
+brew install --cask zouchengli/tap/hi-voice-tools
+open -a "Hi Voice Tools"
 ~~~
 
-Homebrew builds the app from source on your Mac and installs a launcher in its bin directory. Run `hi-voice-tools --path` to locate the app bundle. Drag the running app's icon into the Dock to keep it there. Run `brew upgrade hi-voice-tools` to upgrade. Uninstall with `brew uninstall hi-voice-tools`. Local presets and backups are kept.
+Find **Hi Voice Tools** in Applications or Spotlight. The default installation path is `/Applications/Hi Voice Tools.app`. You can still run `hi-voice-tools`, `hi-voice-tools --path` and `hi-voice-tools --version`.
+
+**First launch** — The app is ad-hoc signed and has not been notarized by Apple. macOS may ask you to confirm the source. See [Apple’s guidance](https://support.apple.com/102445) or [build from source](#build-and-contribute). Intel is included in the binary but has not been tested on hardware.
+
+### Moving from the 1.0.0 or 1.0.1 formula
+
+Quit the app after any pending writes finish. If `brew list --formula --versions hi-voice-tools` lists the old formula, run these commands once. They free the old launcher name and preserve your presets and backups.
+
+~~~sh
+brew uninstall --formula hi-voice-tools
+brew install --cask zouchengli/tap/hi-voice-tools
+~~~
+
+Remove any old Finder alias you created for the formula and reopen the app from Applications. Use `brew upgrade --cask hi-voice-tools` to update or `brew uninstall --cask hi-voice-tools` to remove the app. Both leave local presets and backups in place.
+
+## Language
 
 The app follows your preferred language. Use the globe menu to select English, Simplified Chinese, Traditional Chinese, Japanese or Korean. The system owns the macOS menus and permission prompts.
 
@@ -42,6 +57,8 @@ Presets exclude network fields unless opted in. The local vault uses CryptoKit A
 
 ## Build and contribute
 
+For a local build, use Xcode or Command Line Tools with Swift 5.9 or later and the macOS 14 SDK or later.
+
 ~~~sh
 ./test.sh
 ./build.sh
@@ -49,6 +66,8 @@ open "Build/Hi Voice Tools.app"
 ~~~
 
 The build uses the active Apple developer tools and creates an ad-hoc signed local app. It is not notarized. The normal tests use only temporary drives. An optional `./test.sh --inspect` also scans attached compatible badges read-only.
+
+To package a release, commit the version in `Info.plist` and run `./package.sh`. It builds from the current Git commit, runs the tests, verifies the signature and both architectures after extraction, then prints the ZIP file's SHA-256 checksum. Publish that ZIP with the matching GitHub release and update the [tap](https://github.com/zouchengli/homebrew-tap).
 
 Keep each new tool in its own Sources subdirectory, add its destination to Toolbox.swift and include its files in build.sh. Add translations to all five Resources/*.lproj directories. Run the tests before submitting changes. For bug reports use synthetic configurations only.
 

@@ -18,7 +18,7 @@ if [[ "$#" -eq 1 ]]; then
         compile -O -Xfrontend -no-serialize-debugging-options "${sources[@]}" -o "Build/Release/HiVoiceTools-$arch"
     done
     /usr/bin/lipo -create Build/Release/HiVoiceTools-{arm64,x86_64} -output "$exe"
-    /usr/bin/lipo "$exe" -verify_arch arm64 x86_64
+    for cpu in arm64 x86_64; do /usr/bin/lipo "$exe" -verify_arch "$cpu"; done
 else
     compile -O "${sources[@]}" -o "$exe"
 fi
