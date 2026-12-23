@@ -19,7 +19,7 @@ test "$("$app/Contents/Resources/hi-voice-tools" --version)" = "Hi Voice Tools $
 /usr/bin/ditto -c -k --norsrc --noextattr --keepParent "$app" "$stage/package.zip"
 /usr/bin/ditto -x -k "$stage/package.zip" "$stage/check"
 /usr/bin/codesign --verify --deep --strict "$stage/check/$name"
-/usr/bin/lipo -verify_arch arm64 x86_64 "$stage/check/$name/Contents/MacOS/HiVoiceTools"
+/usr/bin/lipo "$stage/check/$name/Contents/MacOS/HiVoiceTools" -verify_arch arm64 x86_64
 for locale in en zh-Hans zh-Hant ja ko; do
     test -f "$stage/check/$name/Contents/Resources/$locale.lproj/Localizable.strings"
 done
