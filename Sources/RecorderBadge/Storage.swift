@@ -26,6 +26,9 @@ private func readRegular(_ url: URL, limit: Int = maxSize) throws -> Data {
 struct Badge: Identifiable {
     let root: URL
     let identity: String
+    let serial: String
+    let volumeName: String
+    let freeBytes: Int64?
     let volumeID: dev_t
     let config: Settings
     let capacity: Int64
@@ -33,6 +36,9 @@ struct Badge: Identifiable {
     let demo: Bool
     var id: String { root.path + "|" + identity + "|" + String(volumeID) }
     var tag: String { String(identity.prefix(6)).uppercased() }
+    // Fits an 11-byte FAT label. Only the full SN digest is used for matching.
+    var suggestedVolume: String { "HV-" + identity.prefix(8).uppercased() }
+    var maskedSerial: String { serial.count > 4 ? "••••" + String(serial.suffix(4)) : "••••" }
     var label: String { (demo ? tr("demo.badge") : tr("device.badge")) + tag }
     var configURL: URL { root.appendingPathComponent("SET.txt") }
 }
@@ -57,7 +63,9 @@ struct Change: Identifiable {
         else { updated = try badge.config.modified(patch ?? [:]) }
         let before = badge.config.values, after = try Settings(updated).values
         differences = keyOrder.compactMap { k in
-            before[k] != after[k] ? Difference(k, before[k], after[k]) : nil
+            let original = before[k].map { Data($0.utf8) }
+            let replacement = after[k].map { Data($0.utf8) }
+            return original != replacement ? Difference(k, before[k], after[k]) : nil
         }
     }
 }
@@ -206,7 +214,8 @@ struct DiskStore {
         guard url.deletingLastPathComponent().standardizedFileURL.path == base.standardizedFileURL.path,
               rootStat.st_mode & S_IFMT == S_IFDIR else { throw Issue(tr("error.path")) }
         let values = try url.resourceValues(forKeys:[.volumeIsReadOnlyKey,.volumeIsInternalKey,
-                                                   .volumeIsLocalKey,.volumeTotalCapacityKey])
+                                                   .volumeIsLocalKey,.volumeTotalCapacityKey,.volumeNameKey,
+                                                   .volumeAvailableCapacityKey])
         if demoBase == nil {
             let parent = try metadata(base)
             guard rootStat.st_dev != parent.st_dev, values.volumeIsInternal == false,
@@ -220,7 +229,10 @@ struct DiskStore {
         }
         let file = url.appendingPathComponent("SET.txt")
         let config = try Settings(readRegular(file))
-        return Badge(root:url,identity:digest(Data(sn.utf8)),volumeID:rootStat.st_dev,config:config,
+        return Badge(root:url,identity:digest(Data(sn.utf8)),serial:sn,
+                     volumeName:demoBase == nil ? values.volumeName ?? url.lastPathComponent : url.lastPathComponent,
+                     freeBytes:demoBase != nil ? 7_100_000_000 : values.volumeAvailableCapacity.map(Int64.init),
+                     volumeID:rootStat.st_dev,config:config,
                      capacity:demoBase != nil ? 8_000_000_000 : Int64(values.volumeTotalCapacity ?? 0),
                      readOnly:values.volumeIsReadOnly == true || !fm.isWritableFile(atPath:file.path),
                      demo:demoBase != nil)
@@ -234,6 +246,30 @@ struct DiskStore {
     }
     func backup(_ expected:Badge) throws {
         try vault.backup(checked(expected))
+    }
+
+    func renameVolume(_ expected:Badge) throws {
+        let live = scan().badges
+        guard live.contains(where: { $0.id == expected.id }) else { throw Issue(tr("error.rescan")) }
+        let badge = try checked(expected)
+        let label = badge.suggestedVolume
+        let target = base.appendingPathComponent(label, isDirectory:true)
+        guard !badge.readOnly, badge.volumeName == expected.volumeName, badge.volumeName != label,
+              !fm.fileExists(atPath:target.path),
+              !live.contains(where: { $0.id != badge.id && $0.suggestedVolume == label })
+        else { throw Issue(tr("disk.unavailable")) }
+        if demoBase != nil {
+            try fm.moveItem(at:badge.root,to:target)
+        } else {
+            // Only the checked mount point. Never rename a directory under /Volumes.
+            var root = badge.root
+            var values = URLResourceValues()
+            values.volumeName = label
+            do { try root.setResourceValues(values) }
+            catch { throw Issue(tr("disk.unavailable")) }
+        }
+        guard scan().badges.contains(where:{ $0.identity == badge.identity && $0.volumeName == label })
+        else { throw Issue(tr("disk.verify")) }
     }
 
     func apply(_ plan:Change) throws {

@@ -42,6 +42,189 @@ let keyOrder = parameters.map(\.id) + networks
 let localPreset = ["DIVIDE":"1", "TYPE":"0", "SAMPLE_RATE":"1", "RECORDING_TRANSFER":"0"]
 typealias Patch = [String:String]
 
+/// An SSID read from the device is a display value, never an edit by itself.
+struct WiFiSlot {
+    // Only the slot key and source are tracked by the reveal control, never a secret.
+    enum PasswordTarget: Equatable {
+        case saved(key:String)
+        case draft(key:String)
+    }
+
+    let nameKey: String
+    let passwordKey: String
+    let savedName: String?
+    let mixed: Bool
+    let hasPassword: Bool
+    private let savedPassword: String?
+    let status: String
+
+    init(_ index:Int, configurations:[Patch]) {
+        let key = "SSID\(index)", password = "PASSWORD\(index)"
+        nameKey = key
+        passwordKey = password
+        // An SSID is a byte sequence. Distinguish even visually equivalent names.
+        let names = configurations.map { $0[key] }
+        let distinct = Set(names.map { $0.map { Data($0.utf8) } })
+        mixed = distinct.count > 1
+        let common = mixed ? nil : (names.first ?? nil)
+        savedName = common?.isEmpty == false ? common : nil
+        hasPassword = savedName != nil && configurations.allSatisfy { $0[password]?.isEmpty == false }
+        savedPassword = configurations.count == 1 && hasPassword ? configurations[0][password] : nil
+        if configurations.isEmpty { status = "—" }
+        else if mixed { status = tr("value.mixed") }
+        else if common == nil { status = tr("value.missing") }
+        else { status = savedName == nil ? tr("value.unset") : tr("network.saved") }
+    }
+
+    func displayedName(_ draft:Patch) -> String {
+        if let value = draft[nameKey] { return value }
+        // Never associate a pending password with another badge after a selection change.
+        return draft[passwordKey] == nil ? savedName ?? "" : ""
+    }
+
+    func nameBeforeEdit(_ draft:Patch) -> String? {
+        // Password edits pair the original SSID with the new password for writing.
+        // Only show a comparison when the network name actually changes.
+        guard let proposed = draft[nameKey] else { return nil }
+        if mixed { return status }
+        guard let savedName, !savedName.utf8.elementsEqual(proposed.utf8) else { return nil }
+        return savedName
+    }
+
+    func passwordTarget(_ draft:Patch) -> PasswordTarget? {
+        if let replacement = draft[passwordKey] {
+            return replacement.isEmpty ? nil : .draft(key:passwordKey)
+        }
+        // A new SSID cannot inherit an old network's password, even for display.
+        guard draft[nameKey] == nil, savedPassword != nil else { return nil }
+        return .saved(key:passwordKey)
+    }
+
+    func revealedPassword(_ target:PasswordTarget?, draft:Patch) -> String? {
+        guard let target, target == passwordTarget(draft) else { return nil }
+        switch target {
+        case .saved: return savedPassword
+        case .draft: return draft[passwordKey]
+        }
+    }
+
+    func editName(_ value:String, in draft:inout Patch) {
+        let unchanged = savedName?.utf8.elementsEqual(value.utf8) == true
+        draft[nameKey] = value.isEmpty || (unchanged && draft[passwordKey] == nil) ? nil : value
+    }
+
+    func editPassword(_ value:String, in draft:inout Patch) {
+        // A deliberate password edit targets only the name visible when the edit starts.
+        let name = displayedName(draft)
+        draft[passwordKey] = value.isEmpty ? nil : value
+        editName(name,in:&draft)
+    }
+
+    func reset(_ draft:inout Patch) {
+        draft[nameKey] = nil
+        draft[passwordKey] = nil
+    }
+}
+
+enum QuickSetup: String, CaseIterable {
+    case trial, order, shift, offline
+    var title: String {
+        switch self {
+        case .trial: return tr("preset.local")
+        case .order: return tr("quick.order")
+        case .shift: return tr("quick.shift")
+        case .offline: return tr("quick.offline")
+        }
+    }
+    var values: Patch {
+        let minutes: String, files: String
+        switch self {
+        case .trial: return localPreset
+        case .order: (minutes,files) = ("1","1")
+        case .shift: (minutes,files) = ("2","2")
+        case .offline: (minutes,files) = ("10","0")
+        }
+        return ["DIVIDE":minutes,"TYPE":"0","SAMPLE_RATE":"1","RECORDING_TRANSFER":files]
+    }
+    func applying(to draft:Patch) -> Patch { draft.merging(values) { _, value in value } }
+}
+
+/// A–F keep a stable meaning across trials. The numbers are firmware
+/// settings. Actual gain and noise reduction depend on the microphone.
+enum MicTrial: String, CaseIterable {
+    case reference = "A", gain2 = "B", gain4 = "C", rawNoise = "D", noise2 = "E", agc1 = "F"
+
+    static let fields = ["GAIN", "DENOISE", "AGC"]
+    var values: Patch {
+        // Always set the full triple, including when moving e.g. from C to F.
+        var p = ["GAIN":"3", "DENOISE":"1", "AGC":"0"]
+        switch self {
+        case .reference: break
+        case .gain2: p["GAIN"] = "2"
+        case .gain4: p["GAIN"] = "4"
+        case .rawNoise: p["DENOISE"] = "0"
+        case .noise2: p["DENOISE"] = "2"
+        case .agc1: p["AGC"] = "1"
+        }
+        return p
+    }
+    var name:String {
+        switch self {
+        case .reference: return tr("mic.baseline")
+        case .gain2, .gain4: return tr("mic.gain",values["GAIN"]!)
+        case .rawNoise, .noise2: return tr("mic.noise",values["DENOISE"]!)
+        case .agc1: return "AGC 1"
+        }
+    }
+    var title:String { rawValue + " · " + name }
+    var numbers:String { Self.fields.compactMap { values[$0] }.joined(separator:" / ") }
+    func applying(to draft:Patch) -> Patch { draft.merging(values) { _,value in value } }
+    func matches(_ settings:Patch) -> Bool { values.allSatisfy { settings[$0.key] == $0.value } }
+    static func shared(_ devices:[Patch]) -> MicTrial? {
+        guard !devices.isEmpty else { return nil }
+        return allCases.first { item in devices.allSatisfy(item.matches) }
+    }
+    static func supported(_ devices:[Patch]) -> Bool {
+        devices.allSatisfy { config in fields.allSatisfy { config[$0] != nil } }
+    }
+    static func consistentRecording(_ devices:[Patch], draft:Patch) -> Bool {
+        devices.allSatisfy { device in
+            QuickSetup.order.values.allSatisfy { (draft[$0.key] ?? device[$0.key]) == $0.value }
+        }
+    }
+}
+
+/// A mixed selection has no single address to reveal, copy or edit in place.
+/// Keep the device byte sequence for comparison and copying, including escapes.
+struct UploadAddress {
+    let saved:String
+    let mixed:Bool
+
+    init(_ values:[String]) {
+        let first = values.first ?? ""
+        mixed = values.dropFirst().contains { !$0.utf8.elementsEqual(first.utf8) }
+        saved = mixed ? "" : first
+    }
+
+    func current(_ replacement:String) -> String {
+        replacement.isEmpty ? saved : replacement
+    }
+
+    func draftValue(_ input:String) -> String {
+        input.utf8.elementsEqual(saved.utf8) ? "" : input
+    }
+}
+
+func maskedEndpoint(_ v:String) -> String {
+    guard let u = URLComponents(string:v), let scheme = u.scheme,
+          ["http","https"].contains(scheme.lowercased()), let host = u.host, !host.isEmpty else {
+        return tr("value.set")
+    }
+    let port = u.port.map { ":\($0)" } ?? ""
+    let suffix = u.path.isEmpty && u.query == nil && u.fragment == nil ? "" : "/••••"
+    return "\(scheme)://\(host)\(port)\(suffix)"
+}
+
 func fieldName(_ key: String) -> String {
     if let p = parameterMap[key] { return p.title }
     if key == "URL" { return tr("field.url") }
@@ -52,8 +235,8 @@ func present(_ key: String, _ raw: String?) -> String {
     guard let v = raw else { return tr("value.missing") }
     if let p = parameterMap[key] { return p.display(v) }
     if v.isEmpty { return tr("value.unset") }
-    if key == "URL" { return URLComponents(string:v)?.host ?? tr("value.set") }
-    if key.hasPrefix("SSID") { return tr("value.set") }
+    if key == "URL" { return maskedEndpoint(v) }
+    if key.hasPrefix("SSID") { return v }
     return "••••••"
 }
 

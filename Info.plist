@@ -15,9 +15,9 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleVersion</key>
-	<string>3</string>
+	<string>13</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.2</string>
+	<string>1.1.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>CFBundleDevelopmentRegion</key>
@@ -33,6 +33,6 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Read SET.txt and SN.txt on USB recorder badges and update SET.txt after confirmation. Recording contents are not read.</string>
+	<string>Read SN.txt and SET.txt, list and play selected recordings locally. Changes to SET.txt or the volume name require confirmation.</string>
 </dict>
 </plist>

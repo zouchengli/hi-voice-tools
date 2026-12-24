@@ -1,3 +1,3 @@
 "CFBundleDisplayName" = "Hi Voice Tools";
 "CFBundleName" = "Hi Voice Tools";
-"NSRemovableVolumesUsageDescription" = "讀取 USB 錄音工牌的 SET.txt 與 SN.txt，確認後寫入 SET.txt。不讀取錄音內容。";
+"NSRemovableVolumesUsageDescription" = "讀取 SN.txt 與 SET.txt，列出錄音並在本機播放所選檔案。變更 SET.txt 或卷名需確認。";

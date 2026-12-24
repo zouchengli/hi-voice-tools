@@ -1,3 +1,3 @@
 "CFBundleDisplayName" = "Hi Voice Tools";
 "CFBundleName" = "Hi Voice Tools";
-"NSRemovableVolumesUsageDescription" = "Read SN.txt and SET.txt on USB recorder badges and update SET.txt after confirmation. Recording contents are not read.";
+"NSRemovableVolumesUsageDescription" = "Read SN.txt and SET.txt, list and play selected recordings locally. Changes to SET.txt or the volume name require confirmation.";

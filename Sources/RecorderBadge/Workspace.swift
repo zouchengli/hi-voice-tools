@@ -1,7 +1,12 @@
 import SwiftUI
 import AppKit
 
-let teal = Color(red:0.02,green:0.49,blue:0.46)
+let teal = Color(nsColor:NSColor(name:nil) { appearance in
+    appearance.bestMatch(from:[.aqua,.darkAqua]) == .darkAqua
+        ? NSColor(srgbRed:0.30,green:0.82,blue:0.75,alpha:1)
+        : NSColor(srgbRed:0.01,green:0.43,blue:0.41,alpha:1)
+})
+let solidTeal = Color(red:0.02,green:0.46,blue:0.43)
 let canvas = Color(nsColor:.windowBackgroundColor)
 let card = Color(nsColor:.controlBackgroundColor)
 
@@ -26,25 +31,31 @@ struct BadgeWorkspace: View {
             Divider()
             VStack(spacing:0) {
                 heading
-                ScrollView {
-                    VStack(alignment:.leading,spacing:14) {
-                        if d.tab == 0 { Recording(d:d) }
-                        else { Connection(d:d) }
-                    }.padding(.horizontal,26).padding(.bottom,18).padding(.top,2)
+                if d.tab == 2 {
+                    RecordingLibrary(d:d).padding(.horizontal,26).padding(.bottom,18)
+                } else {
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:14) {
+                            if d.tab == 0 { QuickChoices(d:d); Recording(d:d) }
+                            else { Connection(d:d) }
+                        }.padding(.horizontal,26).padding(.bottom,18).padding(.top,2)
+                    }
+                    Divider()
+                    footer
                 }
-                Divider()
-                footer
             }.background(canvas)
         }
         .id(locale.identifier)
         .disabled(d.working)
-        .sheet(item:$d.panel,onDismiss:{ if !d.working { d.plans = []; d.deleting = nil } }) { p in
+        .sheet(item:$d.panel,onDismiss:{ d.inspecting = nil; if !d.working { d.plans = []; d.deleting = nil } }) { p in
             Group {
                 switch p {
                 case .plan: Preview(d:d)
                 case .save: SaveTemplate(d:d)
                 case .remove: RemoveTemplate(d:d)
                 case .report: Report(d:d)
+                case .identity:
+                    if let badge = d.inspecting { DeviceDetails(d:d,badge:badge) }
                 }
             }.tint(teal).interactiveDismissDisabled(d.working)
         }
@@ -59,7 +70,7 @@ struct BadgeWorkspace: View {
             }.buttonStyle(.link)
             HStack(spacing:11) {
                 Image(systemName:"waveform").font(.system(size:22,weight:.semibold))
-                    .frame(width:40,height:40).background(teal.gradient,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)
+                    .frame(width:40,height:40).background(solidTeal.gradient,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)
                 VStack(alignment:.leading,spacing:3) {
                     Text(tr("tool.badge")).font(.system(size:17,weight:.bold)).lineLimit(1).minimumScaleFactor(0.75)
                     Text(d.demo ? tr("demo.local") : tr("device.subtitle")).font(.caption).foregroundStyle(.secondary)
@@ -90,7 +101,10 @@ struct BadgeWorkspace: View {
                         }.padding(.vertical,20).frame(maxWidth:.infinity).foregroundStyle(.secondary)
                     }
                     ForEach(d.scan.badges) { item in
-                        DeviceRow(badge:item,checked:d.selection(item))
+                        DeviceRow(badge:item,checked:d.selection(item)) {
+                            d.inspecting = item
+                            d.panel = .identity
+                        }
                     }
                     ForEach(Array(d.scan.warnings.enumerated()),id:\.offset) { entry in
                         Text(entry.element).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -126,37 +140,43 @@ struct BadgeWorkspace: View {
     var heading: some View {
         VStack(alignment:.leading,spacing:16) {
             HStack {
-                Text(tr("batch.title")).font(.system(size:20,weight:.bold))
+                Text(d.tab == 2 ? tr("tab.files") : tr("batch.title")).font(.system(size:20,weight:.bold))
                 Text(d.demo ? tr("demo.isolated") : tr("device.selected", d.chosen.count)).badgeChip(d.demo ? .orange : teal)
                 Spacer()
-                Menu {
-                    Button(tr("preset.localDetails")) {
-                        d.setDraft(localPreset,name:tr("preset.local"))
-                    }
-                    if !d.profiles.isEmpty {
-                        Divider()
-                        ForEach(d.profiles) { item in
-                            Button(item.name + (item.changes.keys.contains(where: networks.contains) ? tr("preset.networkSuffix") : "")) {
-                                d.setDraft(item.changes,name:item.name)
-                            }
+                if d.tab == 2 {
+                    if !d.draft.isEmpty { Text(tr("draft.count",d.draft.count)).badgeChip(.secondary) }
+                } else {
+                    Menu {
+                        Button(tr("preset.localDetails")) {
+                            d.setDraft(QuickSetup.trial.applying(to:d.draft),name:tr("preset.local"))
                         }
-                        Divider()
-                        Menu(tr("preset.delete")) {
+                        if !d.profiles.isEmpty {
+                            Divider()
                             ForEach(d.profiles) { item in
-                                Button(item.name) { d.deleting = item; d.panel = .remove }
+                                Button(item.name + (item.changes.keys.contains(where: networks.contains) ? tr("preset.networkSuffix") : "")) {
+                                    d.setDraft(item.changes,name:item.name)
+                                }
+                            }
+                            Divider()
+                            Menu(tr("preset.delete")) {
+                                ForEach(d.profiles) { item in
+                                    Button(item.name) { d.deleting = item; d.panel = .remove }
+                                }
                             }
                         }
-                    }
-                } label: { Label(tr("preset.load"),systemImage:"square.stack") }.fixedSize()
-                Button(tr("preset.save")) { d.panel = .save }.disabled(d.draft.isEmpty)
+                    } label: { Label(tr("preset.load"),systemImage:"square.stack") }.fixedSize()
+                    Button(tr("preset.save")) { d.panel = .save }.disabled(d.draft.isEmpty)
+                }
             }.controlSize(.large)
             HStack {
                 Picker("",selection:$d.tab) {
                     Text(tr("tab.recording")).tag(0)
                     Text(tr("tab.network")).tag(1)
-                }.labelsHidden().pickerStyle(.segmented).frame(width:300)
+                    Text(tr("tab.files")).tag(2)
+                }.labelsHidden().pickerStyle(.segmented).frame(width:400)
                 Spacer()
-                Text(tr("draft.hint")).font(.callout).foregroundStyle(.secondary)
+                Text(d.tab == 2 ? tr("files.local") : tr("draft.hint"))
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
             }
         }.padding(.horizontal,26).padding(.top,24).padding(.bottom,16)
     }
@@ -173,7 +193,7 @@ struct BadgeWorkspace: View {
             Spacer()
             Button(tr("draft.clear")) { d.clear() }.disabled(d.draft.isEmpty).buttonStyle(.plain)
             Button { d.openPlan() } label: { Label(tr("draft.preview"),systemImage:"list.bullet.rectangle").padding(.horizontal,6) }
-                .controlSize(.large).buttonStyle(.borderedProminent)
+                .controlSize(.large).buttonStyle(.borderedProminent).tint(solidTeal)
                 .disabled(d.selected.isEmpty || d.draft.isEmpty || d.needsRefresh)
         }.padding(.horizontal,26).padding(.vertical,16).background(.bar)
     }
@@ -182,18 +202,25 @@ struct BadgeWorkspace: View {
 struct DeviceRow: View {
     let badge:Badge
     @Binding var checked:Bool
+    let inspect:() -> Void
     var body:some View {
         HStack(spacing:9) {
             Toggle("",isOn:$checked).labelsHidden().toggleStyle(.checkbox).accessibilityLabel(badge.label)
             VStack(alignment:.leading,spacing:5) {
                 Text(badge.label).font(.system(size:13,weight:.semibold)).lineLimit(1)
-                Text(badge.root.lastPathComponent).foregroundStyle(.secondary).font(.callout).lineLimit(1)
+                Text("SN  " + badge.maskedSerial).font(.callout.monospaced()).foregroundStyle(.secondary)
+                Text(tr("disk.name") + "  " + badge.volumeName).foregroundStyle(.secondary).font(.callout).lineLimit(1)
                 HStack(spacing:4) {
                     Image(systemName:"externaldrive")
-                    Text(ByteCountFormatter.string(fromByteCount:badge.capacity,countStyle:.decimal))
+                    let total = ByteCountFormatter.string(fromByteCount:badge.capacity,countStyle:.decimal)
+                    if let available = badge.freeBytes {
+                        Text(tr("disk.free",ByteCountFormatter.string(fromByteCount:available,countStyle:.decimal),total))
+                    } else { Text(total) }
                     if badge.readOnly { Text(tr("device.readOnly")).foregroundStyle(.orange) }
                 }.foregroundStyle(.secondary).font(.caption)
             }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle()).onTapGesture { checked.toggle() }
+            Button(action:inspect) { Image(systemName:"info.circle").font(.title3) }
+                .buttonStyle(.borderless).help(tr("detail.title")).accessibilityLabel(tr("detail.title"))
         }.padding(12).background(checked ? teal.opacity(0.09) : card,in:RoundedRectangle(cornerRadius:10))
             .overlay(RoundedRectangle(cornerRadius:10).stroke(checked ? teal.opacity(0.55) : .secondary.opacity(0.18)))
     }

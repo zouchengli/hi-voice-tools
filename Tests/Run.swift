@@ -13,14 +13,37 @@ func rejected(_ name:String, _ action: () throws -> Void) throws {
     static func main() {
         do { try run() } catch { print(error.localizedDescription); exit(1) }
     }
-    static func run() throws {
+    @MainActor static func run() throws {
         try testLanguages()
+        try testNewFeatures()
+        try testWiFiFields()
+        try testWiFiPasswordReview()
+        try testUploadAddress()
         if CommandLine.arguments.contains("--inspect") {
             let store = DiskStore(), scan = store.scan()
             print("真机只读扫描：匹配 \(scan.badges.count)，跳过 \(scan.warnings.count)")
             for warning in scan.warnings { print(warning.split(separator:"·").last ?? "未知") }
             for badge in scan.badges {
+                let original = badge.config.values
+                let namesMatch = (1...3).allSatisfy { i in
+                    let slot = WiFiSlot(i,configurations:[original])
+                    return slot.displayedName([:]).utf8.elementsEqual((original[slot.nameKey] ?? "").utf8)
+                }
+                try test(namesMatch,"设备三个 Wi-Fi 名称框与磁盘原值一致")
+                let protected = (1...3).allSatisfy { i in
+                    let slot = WiFiSlot(i,configurations:[original])
+                    let available = original[slot.nameKey]?.isEmpty == false && original[slot.passwordKey]?.isEmpty == false
+                    return slot.revealedPassword(nil,draft:[:]) == nil &&
+                        (slot.passwordTarget([:]) != nil) == available
+                }
+                try test(protected,"真机三组密码默认隐藏，查看入口与已保存状态一致")
+                let saved = original["URL"] ?? ""
+                let endpoint = UploadAddress([saved])
+                try test(endpoint.current("").utf8.elementsEqual(saved.utf8) && endpoint.draftValue(saved).isEmpty,
+                         "真机地址与设备原始字节一致，未写入或复制")
                 _ = try badge.config.modified(localPreset)
+                let files = try store.recordings(badge)
+                print("录音目录只读索引 \(files.count) 段，文件名有日期 \(files.filter(\.fromName).count) 段")
                 try test(try store.checked(badge).config.contents == badge.config.contents,"真机只读解析、内存预览，复核配置未改变")
             }
         }
@@ -30,6 +53,9 @@ func rejected(_ name:String, _ action: () throws -> Void) throws {
         let s = store.scan()
         try test(s.badges.count == 2 && s.warnings.isEmpty,"两个模拟盘")
         let a = s.badges[0], b = s.badges[1]
+        let addresses = s.badges.map { $0.config.values["URL"] ?? "" }
+        try test(UploadAddress(addresses).mixed && Set(addresses.map(maskedEndpoint)).count == 1,
+                 "同一主机不同路径的模拟工牌可逐台核对")
         let orig = a.config.contents
         let next = try a.config.modified(["DIVIDE":"1"])
         let expect = String(decoding:orig,as:UTF8.self).replacingOccurrences(of:"DIVIDE:300",with:"DIVIDE:1")

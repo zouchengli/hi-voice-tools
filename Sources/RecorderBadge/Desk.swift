@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 enum Panel: Int, Identifiable {
-    case plan, save, remove, report
+    case plan, save, remove, report, identity
     var id:Int { rawValue }
 }
 
@@ -18,6 +18,9 @@ final class Desk: ObservableObject {
     @Published var scan = Scan()
     @Published var selected = Set<String>()
     @Published var draft = Patch()
+    // Loading a preset or undoing a draft also resets the URL field's reveal
+    // state. A retiring editor must not commit its old text into a new draft.
+    @Published private(set) var addressRevision = 0
     @Published var practice: Practice?
     @Published var profiles = [Profile]()
     @Published var history = [URL]()
@@ -32,6 +35,7 @@ final class Desk: ObservableObject {
     @Published var deleting: Profile?
     @Published var note = ""
     @Published var needsRefresh = false
+    @Published var inspecting: Badge?
     private var pendingScan = false
     private var started = false
 
@@ -57,7 +61,7 @@ final class Desk: ObservableObject {
     func onDiskChange() {
         if started && !demo { needsRefresh = true }
     }
-    func refresh() {
+    func refresh(reselect identities:Set<String>? = nil) {
         if working { pendingScan = true; return }
         let current = store
         working = true
@@ -68,8 +72,15 @@ final class Desk: ObservableObject {
             let presets = Result { try current.vault.profiles() }
             DispatchQueue.main.async {
                 self.scan = found
-                self.selected.formIntersection(found.badges.map(\.id))
-                if found.badges.count == 1 { self.selected = [found.badges[0].id] }
+                if let identities {
+                    self.selected = Set(found.badges.filter { identities.contains($0.identity) }.map(\.id))
+                } else {
+                    let previous = self.selected
+                    self.selected.formIntersection(found.badges.map(\.id))
+                    if found.badges.count == 1 && (self.draft.isEmpty || previous.contains(found.badges[0].id)) {
+                        self.selected = [found.badges[0].id]
+                    }
+                }
                 do { self.profiles = try presets.get() }
                 catch { self.profiles = []; self.scan.warnings.append(tr("error.profiles")) }
                 self.loadHistory()
@@ -94,11 +105,41 @@ final class Desk: ObservableObject {
         } catch { warning = tr("error.demo") }
     }
     func setDraft(_ values:Patch, name:String) {
+        addressRevision += 1
         draft = values
         tab = values.keys.allSatisfy { networks.contains($0) } ? 1 : 0
         note = tr("preset.loaded", name)
     }
-    func clear() { draft = [:]; note = "" }
+    func clear() { addressRevision += 1; draft = [:]; note = "" }
+    func undoAddress() {
+        addressRevision += 1
+        draft["URL"] = nil
+        note = ""
+    }
+    func addressInput() -> Binding<String> {
+        let revision = addressRevision
+        let selection = selected
+        return Binding(get:{ self.draft["URL"] ?? "" },set:{ value in
+            guard revision == self.addressRevision, selection == self.selected else { return }
+            self.input("URL").wrappedValue = value
+        })
+    }
+    func rename(_ badge:Badge) {
+        guard !working, !needsRefresh, inspecting?.id == badge.id else { return }
+        let ids = Set(chosen.map(\.identity)), reader = store
+        panel = nil
+        working = true
+        activity = tr("disk.rename")
+        DispatchQueue.global(qos:.userInitiated).async {
+            let result = Result { try reader.renameVolume(badge) }
+            DispatchQueue.main.async {
+                self.working = false
+                if case let .failure(error) = result { self.warning = error.localizedDescription }
+                else { self.note = tr("disk.done",badge.suggestedVolume) }
+                self.refresh(reselect:ids)
+            }
+        }
+    }
     func input(_ key:String) -> Binding<String> {
         Binding(get:{ self.draft[key] ?? "" }, set:{ value in
             self.note = ""

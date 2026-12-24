@@ -27,12 +27,22 @@ struct Preview: View {
                             }
                             ForEach(plan.differences) { diff in
                                 Divider()
-                                HStack {
-                                    Text(diff.title).frame(width:144,alignment:.leading)
-                                    Text(diff.before).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
-                                    Image(systemName:"arrow.right").foregroundStyle(.tertiary)
-                                    Text(diff.after).foregroundStyle(teal).fontWeight(.medium).frame(maxWidth:.infinity,alignment:.leading)
-                                }.lineLimit(2)
+                                if diff.id == "URL" {
+                                    let updated = (try? Settings(plan.updated).values["URL"]) ?? ""
+                                    EndpointCheck(badge:plan.badge,proposed:updated)
+                                    AddressReview(title:tr("detail.after"),value:updated)
+                                } else {
+                                    HStack {
+                                        Text(diff.title).frame(width:144,alignment:.leading)
+                                        Text(diff.before).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                                        Image(systemName:"arrow.right").foregroundStyle(.tertiary)
+                                        Text(diff.after).foregroundStyle(teal).fontWeight(.medium).frame(maxWidth:.infinity,alignment:.leading)
+                                    }.lineLimit(2)
+                                }
+                            }
+                            if d.networkChanges && !plan.differences.contains(where:{$0.id == "URL"}) {
+                                Divider()
+                                EndpointCheck(badge:plan.badge,proposed:nil)
                             }
                         }.padding(15).surface()
                     }
@@ -56,7 +66,7 @@ struct Preview: View {
                 Spacer()
                 Button(tr("action.cancel")) { d.panel = nil }.keyboardShortcut(.cancelAction)
                 Button(tr("preview.write", d.changes.count)) { d.execute() }.disabled(!approval.confirmed || d.working)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).tint(solidTeal)
             }.controlSize(.large)
         }.padding(24).frame(width:695)
     }

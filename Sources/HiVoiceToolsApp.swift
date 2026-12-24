@@ -26,6 +26,7 @@ class Agent: NSObject, NSApplicationDelegate {
                 }
                 .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didMountNotification)) { _ in desk.onDiskChange() }
                 .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didUnmountNotification)) { _ in desk.onDiskChange() }
+                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didRenameVolumeNotification)) { _ in desk.onDiskChange() }
         }.defaultSize(width:1100,height:780).windowResizability(.contentMinSize)
     }
 }

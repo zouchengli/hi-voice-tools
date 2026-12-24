@@ -36,10 +36,21 @@ struct Practice {
             let dir = disks.appendingPathComponent(tr("demo.drive", i),isDirectory:true)
             try fm.createDirectory(at:dir.appendingPathComponent("RECORD"),withIntermediateDirectories:true)
             try Data("DEMO-\(i)".utf8).write(to:dir.appendingPathComponent("SN.txt"))
-            let lines = i == 1 ? Self.sample : Self.sample.replacingOccurrences(of:"DIVIDE:300",with:"DIVIDE:15")
+            let lines = i == 1 ? Self.sample : Self.sample
+                .replacingOccurrences(of:"DIVIDE:300",with:"DIVIDE:15")
+                .replacingOccurrences(of:"/api/common/uploadVoiceFileSN",with:"/api/branch/uploadVoiceFileSN?shop=02")
+                .replacingOccurrences(of:"SSID2:\nPASSWORD2:",with:"SSID2:DemoOffice\nPASSWORD2:demo-only-456")
             let data = Data((lines.replacingOccurrences(of:"\n",with:"\r\n") + "\r\n").utf8)
             try data.write(to:dir.appendingPathComponent("SET.txt"))
             try Data("placeholder".utf8).write(to:dir.appendingPathComponent("SET.bin"))
+            for (index,seconds) in [2,5,3].enumerated() {
+                let pcm = (0..<(8000*seconds)).map { sample -> Int16 in
+                    let t = Double(sample)/8000
+                    return Int16(1700 * min(1,t*20,(Double(seconds)-t)*20) * sin(2 * .pi * Double(220+index*110) * t)).littleEndian
+                }
+                let sound = BadgeWave.pcm(pcm.withUnsafeBytes { Data($0) },rate:8000)
+                try sound.write(to:dir.appendingPathComponent("RECORD/000\(index+1)-2026010\(i)123\(index)00.wav"))
+            }
         }
     }
     func close() {
